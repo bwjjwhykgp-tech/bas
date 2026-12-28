@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#101820">
+<title>BAS | Beylikdüzü Araba Simülatör</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+*{box-sizing:border-box}html,body,#app{height:100%;width:100%;margin:0;overflow:hidden;font-family:system-ui,-apple-system,Arial;background:#17212b;color:#fff;touch-action:none}
+#map{position:absolute;inset:0;background:#d8dfd5}
+.leaflet-control-attribution{font-size:9px!important}
+#hud{position:absolute;z-index:800;top:max(10px,env(safe-area-inset-top));left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+.panel{background:#101820ed;border:1px solid #ffffff30;border-radius:13px;padding:9px 12px;box-shadow:0 3px 12px #0003}
+#logo{font-weight:900;letter-spacing:.4px;font-size:14px}#sub{font-size:10px;opacity:.8;margin-top:2px}
+#stats{text-align:right;font-weight:800;font-size:17px;min-width:94px}#gear{font-size:10px;font-weight:500;opacity:.8}
+#actions{position:absolute;z-index:850;top:78px;right:10px;display:flex;gap:7px}
+button{border:1px solid #ffffff50;background:#13232feF;color:#fff;font-weight:750;border-radius:12px;padding:10px 12px;font-size:12px;box-shadow:0 3px 10px #0003;touch-action:none;user-select:none;-webkit-user-select:none}
+#controls{position:absolute;z-index:900;bottom:max(16px,env(safe-area-inset-bottom));left:0;right:0;display:flex;align-items:flex-end;justify-content:space-between;padding:0 14px;pointer-events:none}
+.cluster{display:flex;gap:9px;align-items:flex-end;pointer-events:auto}
+.steer{width:65px;height:65px;border-radius:20px;font-size:25px;background:#102331ed}
+.pedal{height:76px;width:70px;border-radius:17px;font-size:13px}
+#gas{background:#147344f2}#brake{background:#a52b2bf2}
+#help{position:absolute;z-index:700;bottom:108px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#101820d9;padding:6px 10px;border-radius:9px;font-size:10px;pointer-events:none}
+#cockpit{display:none;position:absolute;z-index:500;left:0;right:0;bottom:0;height:34%;background:linear-gradient(180deg,transparent,#111b 30%,#101820 31%);border-top:4px solid #263641;pointer-events:none}
+#cockpit:before{content:"";position:absolute;left:12%;right:12%;top:15%;height:30%;border:5px solid #263641;border-bottom:0;border-radius:70% 70% 0 0}
+#cockpit span{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);font-weight:800;font-size:12px}
+#toast{position:absolute;z-index:1000;top:50%;left:50%;transform:translate(-50%,-50%);background:#101820ed;padding:14px 18px;border-radius:12px;text-align:center;display:none;max-width:85%;font-size:13px}
+@media(min-width:700px){#controls{max-width:700px;margin:auto}.steer{width:76px;height:76px}.pedal{height:88px;width:82px}}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="map"></div><canvas id="driveview" style="position:absolute;inset:0;width:100%;height:100%;display:block;z-index:450"></canvas>
+ <div id="hud">
+  <div class="panel"><div id="logo">BAS · BEYLİKDÜZÜ</div><div id="sub">Serbest sürüş prototipi</div></div>
+  <div class="panel" id="stats"><span id="speed">0</span> km/sa<div id="gear">Vites: N</div></div>
+ </div>
+ <div id="actions">
+  <button id="camera">Kamera: Harita</button>
+  <button id="recenter">Konumum</button>
+ </div>
+ <div id="help">Gaz ve direksiyon tuşlarına basılı tut</div>
+ <div id="controls">
+  <div class="cluster">
+   <button class="steer" id="left" aria-label="Sola dön">◀</button>
+   <button class="steer" id="right" aria-label="Sağa dön">▶</button>
+  </div>
+  <div class="cluster">
+   <button class="pedal" id="brake">FREN</button>
+   <button class="pedal" id="gas">GAZ</button>
+  </div>
+ </div>
+ <div id="cockpit"><span>BAS · SÜRÜŞ MODU</span></div>
+ <div id="toast"></div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function(){
+ const toast=(msg)=>{let t=document.getElementById('toast');t.textContent=msg;t.style.display='block';setTimeout(()=>t.style.display='none',2600)};
+ if(!window.L){toast('Harita yüklenemedi. İnternet bağlantını kontrol edip sayfayı yenile.');return;}
+ // Beylikdüzü merkezine odaklı gerçek OpenStreetMap sokak haritası.
+ const map=L.map('map',{zoomControl:false,attributionControl:true,zoomSnap:.5}).setView([40.9915,28.6395],15);
+ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+ L.control.zoom({position:'bottomright'}).addTo(map);
+ const carIcon=L.divIcon({className:'bas-car-icon',html:'<div id="carshape" style="width:27px;height:46px;background:#d71920;border:3px solid white;border-radius:9px 9px 7px 7px;box-shadow:0 2px 8px #0009;position:relative"><div style="position:absolute;top:8px;left:4px;width:13px;height:13px;background:#9ed4e8;border-radius:3px"></div><div style="position:absolute;bottom:3px;left:3px;right:3px;height:4px;background:#222;border-radius:3px"></div></div>',iconSize:[27,46],iconAnchor:[13,23]});
+ let pos=L.latLng(40.9915,28.6395),marker=L.marker(pos,{icon:carIcon,interactive:false}).addTo(map);
+ let heading=0,speed=0,steering=0,follow=true,inside=true,last=performance.now();
+ const held={gas:false,brake:false,left:false,right:false};
+ function bind(id,key){
+  const el=document.getElementById(id);
+  const start=e=>{e.preventDefault();held[key]=true;try{el.setPointerCapture(e.pointerId)}catch(_){}};
+  const stop=e=>{e.preventDefault();held[key]=false};
+  el.addEventListener('pointerdown',start);
+  ['pointerup','pointercancel','lostpointercapture'].forEach(ev=>el.addEventListener(ev,stop));
+  el.addEventListener('contextmenu',e=>e.preventDefault());
+ }
+ bind('gas','gas');bind('brake','brake');bind('left','left');bind('right','right');
+ window.addEventListener('keydown',e=>{if(e.key==='ArrowUp'||e.key==='w')held.gas=true;if(e.key==='ArrowDown'||e.key==='s')held.brake=true;if(e.key==='ArrowLeft'||e.key==='a')held.left=true;if(e.key==='ArrowRight'||e.key==='d')held.right=true;});
+ window.addEventListener('keyup',e=>{if(e.key==='ArrowUp'||e.key==='w')held.gas=false;if(e.key==='ArrowDown'||e.key==='s')held.brake=false;if(e.key==='ArrowLeft'||e.key==='a')held.left=false;if(e.key==='ArrowRight'||e.key==='d')held.right=false;});
+ function updateCarIcon(){let el=document.getElementById('carshape');if(el)el.style.transform='rotate('+heading+'deg)';}
+ document.getElementById('camera').onclick=()=>{inside=!inside;document.getElementById('camera').textContent=inside?'Kamera: İç':'Kamera: Harita';document.getElementById('cockpit').style.display=inside?'block':'none';toast(inside?'İç kamera görünümü':'Harita görünümü');};
+ document.getElementById('recenter').onclick=()=>{follow=true;map.setView(pos,16);toast('Harita aracına odaklandı');};
+ map.on('dragstart',()=>{follow=false;});
+
+ const view=document.getElementById('driveview'),ctx=view.getContext('2d');
+ function drawDrive(now){
+  const w=view.width=view.clientWidth* Math.min(devicePixelRatio||1,2),h=view.height=view.clientHeight*Math.min(devicePixelRatio||1,2);
+  ctx.setTransform(1,0,0,1,0,0);ctx.scale(w/view.clientWidth,h/view.clientHeight);
+  const W=view.clientWidth,H=view.clientHeight;
+  const sky=ctx.createLinearGradient(0,0,0,H*.65);sky.addColorStop(0,'#78b6dc');sky.addColorStop(1,'#d9e8ee');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#66865d';ctx.fillRect(0,H*.48,W,H*.52);
+  // roadside buildings
+  for(let i=0;i<14;i++){
+   let z=((i*97+(now*speed*.018))%520)/520;
+   let y=H*.39+z*z*H*.35, bh=H*(.08+z*.23), bw=W*(.035+z*.07);
+   let x=(i%2===0?W*.04+z*W*.12:W*.96-z*W*.12);
+   ctx.fillStyle=['#c9c5b9','#b4c2c8','#d4c8b5','#aeb9b2'][i%4];
+   ctx.fillRect(x-bw/2,y-bh,bw,bh);
+   ctx.fillStyle='#657b86';for(let k=0;k<3;k++)ctx.fillRect(x-bw*.32+k*bw*.27,y-bh*.78,bw*.12,bh*.13);
+  }
+  // perspective road
+  let horizon=H*.48,shift=((now*speed*.09)%80);
+  ctx.fillStyle='#343a40';ctx.beginPath();ctx.moveTo(W*.43,horizon);ctx.lineTo(W*.57,horizon);ctx.lineTo(W*1.12,H);ctx.lineTo(-W*.12,H);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='#e7e0c6';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(W*.43,horizon);ctx.lineTo(-W*.12,H);ctx.moveTo(W*.57,horizon);ctx.lineTo(W*1.12,H);ctx.stroke();
+  ctx.strokeStyle='#f5f0d7';ctx.lineWidth=4;
+  for(let i=0;i<7;i++){let z=((i/7+(shift/80)/7)%1),y=horizon+z*z*(H-horizon),x=W/2;let len=2+z*32;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+len);ctx.stroke();}
+  // dashboard and windshield pillars
+  ctx.fillStyle='#101820';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(W*.075,0);ctx.lineTo(W*.16,H*.62);ctx.lineTo(0,H*.68);ctx.closePath();ctx.fill();
+  ctx.beginPath();ctx.moveTo(W,0);ctx.lineTo(W*.925,0);ctx.lineTo(W*.84,H*.62);ctx.lineTo(W,H*.68);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#171d22';ctx.beginPath();ctx.moveTo(0,H*.78);ctx.quadraticCurveTo(W*.5,H*.63,W,H*.78);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#303b43';ctx.beginPath();ctx.ellipse(W*.5,H*.88,W*.24,H*.105,0,Math.PI,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='#68737b';ctx.lineWidth=8;ctx.beginPath();ctx.arc(W*.5,H*.91,W*.13,Math.PI*1.08,Math.PI*1.92);ctx.stroke();
+  ctx.fillStyle='#fff';ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.fillText('BAS · SÜRÜŞ MODU',W/2,H*.965);
+ }
+ function frame(now){
+  const dt=Math.min((now-last)/1000,.05);last=now;
+  if(held.gas)speed=Math.min(65,speed+22*dt);else speed=Math.max(0,speed-4.2*dt);
+  if(held.brake)speed=Math.max(0,speed-38*dt);
+  const turn=(held.left?1:0)-(held.right?1:0);
+  if(turn)heading=(heading-turn*105*dt*(.25+speed/65)+360)%360;
+  // Approximate local movement on the map; speed is capped for safe prototype testing.
+  const metres=speed/3.6*dt;
+  const rad=heading*Math.PI/180;
+  const north=Math.cos(rad)*metres, east=Math.sin(rad)*metres;
+  const lat=pos.lat+north/111320;
+  const lng=pos.lng+east/(111320*Math.cos(pos.lat*Math.PI/180));
+  pos=L.latLng(lat,lng);marker.setLatLng(pos);updateCarIcon();
+  if(follow)map.panTo(pos,{animate:false});
+  document.getElementById('speed').textContent=Math.round(speed);
+  document.getElementById('gear').textContent='Vites: '+(speed>1?'D':'N');
+  if(inside)drawDrive(now);
+  requestAnimationFrame(frame);
+ }
+ document.getElementById('driveview').style.display='block';document.getElementById('map').style.display='none';document.getElementById('camera').textContent='Kamera: İç';
+ requestAnimationFrame(frame);
+ setTimeout(()=>toast('BAS hazır! Sürücü koltuğu görünümündesin.'),900);
+})();
+</script>
+</body></html>
