@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#101820">
+<title>BAS | Beylikdüzü Araba Simülatör</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#101820;--panel:#17232d;--line:#ffffff2b;--text:#f5f7fa;--muted:#b9c4ce;--accent:#35d07f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body,#app{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Arial}
+#map{position:absolute;inset:0;z-index:1;background:#dce5df}
+.leaflet-control-attribution{font-size:9px!important}
+#top{position:absolute;z-index:500;top:env(safe-area-inset-top,8px);left:10px;right:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
+.brand,.stat,.topbtn{background:#101820eF;border:1px solid var(--line);border-radius:13px;padding:9px 12px;box-shadow:0 3px 12px #0004;pointer-events:auto}
+.brand{font-weight:900;letter-spacing:2px}.brand small{display:block;font-size:9px;letter-spacing:1px;color:var(--muted);font-weight:600}
+#stats{display:flex;gap:6px}.stat{text-align:center;min-width:65px;font-weight:800;font-size:14px}.stat small{display:block;color:var(--muted);font-size:9px;font-weight:600}
+button{color:var(--text);font:inherit;touch-action:none;cursor:pointer}
+.topbtn{font-size:12px;font-weight:800}
+#controls{position:absolute;z-index:600;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:end;gap:12px;pointer-events:none}
+#steering,#pedals{display:flex;gap:10px;pointer-events:auto}
+.ctrl{width:66px;height:66px;border-radius:19px;border:1px solid #ffffff45;background:#101820ed;box-shadow:0 5px 14px #0005;font-size:28px;font-weight:900;display:grid;place-items:center;user-select:none}
+.ctrl:active,.ctrl.active{background:#236c4b;border-color:var(--accent);transform:scale(.97)}
+.ctrl.pedal{height:76px;width:72px;font-size:13px;letter-spacing:.5px}
+#hint{position:absolute;z-index:500;bottom:calc(105px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#101820df;border:1px solid var(--line);border-radius:20px;padding:7px 12px;color:#e7edf2;font-size:11px;white-space:nowrap;pointer-events:none}
+#cockpit{display:none;position:absolute;inset:0;z-index:300;background:linear-gradient(#8ec9ee 0%,#d8e8ec 48%,#687b68 49%,#394a3d 100%);overflow:hidden}
+#cockpit:before{content:"";position:absolute;left:-20%;right:-20%;top:47%;height:80%;background:linear-gradient(170deg,#343a3b,#161b20);clip-path:polygon(42% 0,58% 0,100% 100%,0 100%)}
+#cockpit:after{content:"";position:absolute;left:0;right:0;bottom:0;height:22%;background:linear-gradient(#20252a,#080b0e);border-top:5px solid #111}
+#roadline{position:absolute;z-index:1;left:50%;top:50%;height:42%;width:4px;transform:translateX(-50%);background:repeating-linear-gradient(to bottom,#fff 0 22px,transparent 22px 42px);clip-path:polygon(45% 0,55% 0,100% 100%,0 100%)}
+#windshield{position:absolute;z-index:2;inset:0 0 20%;border:15px solid #17212a;border-bottom-width:28px;border-radius:0 0 45% 45%;pointer-events:none}
+#mini{position:absolute;z-index:4;right:12px;top:calc(70px + env(safe-area-inset-top));width:118px;height:94px;border:2px solid white;border-radius:12px;overflow:hidden;box-shadow:0 4px 14px #0006}
+#miniMap{width:100%;height:100%}
+#cockpitLabel{position:absolute;z-index:5;top:calc(18px + env(safe-area-inset-top));left:12px;background:#101820dd;padding:8px 12px;border-radius:12px;font-weight:800;font-size:12px}
+.car-marker{width:34px;height:44px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 2px 3px #0008)}
+.car-marker svg{width:32px;height:42px;overflow:visible}
+.leaflet-marker-icon{background:transparent;border:0}
+@media(max-width:370px){.ctrl{width:58px;height:60px}.ctrl.pedal{width:62px;height:68px}.stat{min-width:56px;padding:7px}.brand{padding:8px}}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="map"></div>
+ <div id="cockpit">
+  <div id="cockpitLabel">BAS • SÜRÜCÜ KAMERASI</div>
+  <div id="windshield"></div><div id="roadline"></div>
+  <div id="mini"><div id="miniMap"></div></div>
+ </div>
+ <div id="top">
+  <div class="brand">BAS<small>BEYLİKDÜZÜ ARABA SİMÜLATÖR</small></div>
+  <div id="stats">
+   <div class="stat"><span id="speed">0</span><small>KM/SA</small></div>
+   <div class="stat"><span id="gear">N</span><small>VİTES</small></div>
+  </div>
+  <button class="topbtn" id="viewBtn">KOKPİT</button>
+  <button class="topbtn" id="centerBtn">KONUMUM</button>
+ </div>
+ <div id="hint">Gazla ilerle • ◀ ▶ ile yön ver</div>
+ <div id="controls">
+  <div id="steering">
+   <button class="ctrl" id="left" aria-label="Sola dön">◀</button>
+   <button class="ctrl" id="right" aria-label="Sağa dön">▶</button>
+  </div>
+  <div id="pedals">
+   <button class="ctrl pedal" id="brake">FREN</button>
+   <button class="ctrl pedal" id="gas">GAZ</button>
+  </div>
+ </div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(() => {
+ const start=[40.9915,28.6395]; // Beylikdüzü merkez
+ const map=L.map('map',{zoomControl:false,preferCanvas:true}).setView(start,16);
+ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+   maxZoom:20, attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+ }).addTo(map);
+ L.control.zoom({position:'topright'}).addTo(map);
+ const mini=L.map('miniMap',{zoomControl:false,attributionControl:false,dragging:false,scrollWheelZoom:false,doubleClickZoom:false,touchZoom:false}).setView(start,15);
+ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(mini);
+ const carSvg='<div class="car-marker"><svg viewBox="0 0 32 44"><path d="M8 3 Q16 -1 24 3 L29 14 L29 35 Q16 43 3 35 L3 14Z" fill="#d92f38" stroke="#fff" stroke-width="1.8"/><path d="M8 9 Q16 5 24 9 L26 18 L6 18Z" fill="#b9e6f5" stroke="#222" stroke-width="1"/><path d="M6 25 L26 25 L25 34 Q16 38 7 34Z" fill="#8b151b"/><rect x="1" y="15" width="4" height="8" rx="2" fill="#222"/><rect x="27" y="15" width="4" height="8" rx="2" fill="#222"/></svg></div>';
+ const icon=L.divIcon({html:carSvg,className:'',iconSize:[34,44],iconAnchor:[17,22]});
+ let pos=L.latLng(start[0],start[1]), heading=0, speed=0, gasOn=false, brakeOn=false, leftOn=false, rightOn=false, last=performance.now();
+ const marker=L.marker(pos,{icon,interactive:false}).addTo(map);
+ const miniMarker=L.marker(pos,{icon,interactive:false}).addTo(mini);
+ let trail=L.polyline([pos],{color:'#e53935',weight:4,opacity:.8}).addTo(map);
+ function setCarRotation(){
+   const el=marker.getElement(); if(el){const inner=el.querySelector('.car-marker'); if(inner) inner.style.transform=`rotate(${heading}deg)`;}
+   const mel=miniMarker.getElement(); if(mel){const inner=mel.querySelector('.car-marker'); if(inner) inner.style.transform=`rotate(${heading}deg)`;}
+ }
+ marker.on('add',setCarRotation);
+ function updateUI(){document.getElementById('speed').textContent=Math.round(speed);document.getElementById('gear').textContent=speed>1?'D':(brakeOn?'B':'N');}
+ function bindHold(id,setter){
+  const el=document.getElementById(id);
+  const down=e=>{e.preventDefault();setter(true);el.classList.add('active');try{el.setPointerCapture(e.pointerId)}catch(_){}};
+  const up=e=>{e.preventDefault();setter(false);el.classList.remove('active')};
+  el.addEventListener('pointerdown',down);
+  ['pointerup','pointercancel','lostpointercapture','pointerleave'].forEach(ev=>el.addEventListener(ev,up));
+  el.addEventListener('contextmenu',e=>e.preventDefault());
+ }
+ bindHold('gas',v=>gasOn=v); bindHold('brake',v=>brakeOn=v);
+ bindHold('left',v=>leftOn=v); bindHold('right',v=>rightOn=v);
+ function frame(now){
+  const dt=Math.min((now-last)/1000,.05); last=now;
+  if(leftOn) heading-=105*dt;
+  if(rightOn) heading+=105*dt;
+  if(gasOn) speed=Math.min(65,speed+24*dt);
+  else speed=Math.max(0,speed-5*dt);
+  if(brakeOn) speed=Math.max(0,speed-42*dt);
+  if(speed>0.2){
+   const meters=speed/3.6*dt;
+   const rad=heading*Math.PI/180;
+   const north=Math.cos(rad)*meters, east=Math.sin(rad)*meters;
+   const dLat=north/111320;
+   const dLng=east/(111320*Math.cos(pos.lat*Math.PI/180));
+   pos=L.latLng(pos.lat+dLat,pos.lng+dLng);
+   marker.setLatLng(pos); miniMarker.setLatLng(pos);
+   trail.addLatLng(pos);
+   if(trail.getLatLngs().length>500) trail.setLatLngs(trail.getLatLngs().slice(-400));
+   map.panTo(pos,{animate:false}); mini.panTo(pos,{animate:false});
+   setCarRotation();
+  }
+  updateUI(); requestAnimationFrame(frame);
+ }
+ requestAnimationFrame(frame);
+ const cockpit=document.getElementById('cockpit');
+ let cockpitOn=false;
+ document.getElementById('viewBtn').addEventListener('click',()=>{
+   cockpitOn=!cockpitOn;
+   cockpit.style.display=cockpitOn?'block':'none';
+   document.getElementById('map').style.visibility=cockpitOn?'hidden':'visible';
+   document.getElementById('viewBtn').textContent=cockpitOn?'HARİTA':'KOKPİT';
+   setTimeout(()=>{map.invalidateSize();mini.invalidateSize()},150);
+ });
+ document.getElementById('centerBtn').addEventListener('click',()=>{map.setView(pos,17);mini.setView(pos,15)});
+ // Load map tiles correctly after mobile layout settles.
+ setTimeout(()=>{map.invalidateSize();mini.invalidateSize()},500);
+})();
+</script>
+</body>
+</html>
